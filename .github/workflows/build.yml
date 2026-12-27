@@ -220,16 +220,10 @@ jobs:
           mkdir -p signed
           # Unmodified config splits ride along so the artifact is a complete
           # split set for an arm64/xxhdpi/en device (same signing key required).
-          for extra in splits/config.xxhdpi.apk splits/config.en.apk; do
-            if [ -f "$extra" ]; then
-              cp "$extra" "signed/$(basename "$extra")"
-            fi
-          done
-          for f in patched/*.apk signed/config.xxhdpi.apk signed/config.en.apk; do
+          for f in patched/base.apk patched/config.arm64_v8a.apk splits/config.xxhdpi.apk splits/config.en.apk; do
             [ -f "$f" ] || continue
             name=$(basename "$f")
-            if [ -f "patched/$name" ]; then src="patched/$name"; else src="$f"; fi
-            "$BT/zipalign" -f -P 16 4 "$src" "signed/$name"
+            "$BT/zipalign" -f -P 16 4 "$f" "signed/$name"
             "$BT/apksigner" sign --ks pkc.keystore --ks-pass pass:android --ks-key-alias pkc "signed/$name"
             "$BT/apksigner" verify --verbose "signed/$name" | head -6
           done
