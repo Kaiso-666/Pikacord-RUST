@@ -43,10 +43,6 @@ pub(crate) fn u32_at(data: &[u8], offset: usize) -> Result<u32> {
     Ok(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
 }
 
-pub(crate) fn i32_at(data: &[u8], offset: usize) -> Result<i32> {
-    Ok(u32_at(data, offset)? as i32)
-}
-
 pub(crate) fn u64_at(data: &[u8], offset: usize) -> Result<u64> {
     let bytes = data
         .get(offset..offset + 8)

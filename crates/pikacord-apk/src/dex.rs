@@ -346,10 +346,10 @@ mod tests {
         }
         let class_data_off = cursor;
         // static 0, instance 0, direct 1, virtual 0; method diff 0, public static, code_off
-        let mut class_data = vec![0u8, 0, 1, 0, 0, 0x09, 0];
-        let code_off = class_data_off + class_data.len();
-        assert!(code_off < 128);
-        class_data[6] = code_off as u8;
+        let mut class_data = vec![0u8, 0, 1, 0, 0, 0x09];
+        let code_off = class_data_off + 8;
+        encode_uleb(code_off, &mut class_data);
+        assert_eq!(class_data.len(), 8, "fixture code_off must stay a 2-byte uleb");
         cursor = code_off;
         let mut code = Vec::new();
         push_u16(&mut code, 3); // registers
@@ -405,6 +405,20 @@ mod tests {
 
     fn push_into(out: &mut [u8], at: usize, bytes: &[u8]) {
         out[at..at + bytes.len()].copy_from_slice(bytes);
+    }
+
+    fn encode_uleb(mut value: usize, out: &mut Vec<u8>) {
+        loop {
+            let mut byte = (value & 0x7f) as u8;
+            value >>= 7;
+            if value != 0 {
+                byte |= 0x80;
+            }
+            out.push(byte);
+            if value == 0 {
+                break;
+            }
+        }
     }
 
     #[test]
