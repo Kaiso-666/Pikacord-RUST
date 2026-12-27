@@ -427,7 +427,7 @@ mod tests {
         assert_eq!(launch_site_count(&dex).unwrap(), 1);
         let patched = patch_launch_preference(&mut dex).unwrap();
         assert_eq!(patched, 1);
-        assert_eq!(launch_site_count(&dex).unwrap(), 1);
+        assert_eq!(launch_site_count(&dex).unwrap(), 0);
         // Locate the rewritten instruction sequence in the code item.
         let mut needle = Vec::new();
         for unit in [0x031au16, 4, 0, 0, 0x0311] {
