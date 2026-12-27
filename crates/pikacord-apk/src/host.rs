@@ -789,7 +789,7 @@ mod tests {
         put_u32(&mut out, p1 + 4, 6);
         put_u64(&mut out, p1 + 8, 0x2000);
         put_u64(&mut out, p1 + 16, 0x2000);
-        put_u64(&mut out, p1 + 32, 0x2000);
+        put_u64(&mut out, p1 + 32, 0x1180);
         // .text: stp x29, x30, [sp, #-n]! ; adrp x0, 0x2000 ; add x0, x0, #0x400 ; ret
         let text = [0xa980_7bfdu32, 0xb000_0000, 0x9110_0000, 0xd65f_03c0];
         for (index, insn) in text.iter().enumerate() {
