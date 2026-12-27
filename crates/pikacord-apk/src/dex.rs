@@ -392,6 +392,7 @@ mod tests {
             push_into(&mut out, at + 2, &0u16.to_le_bytes());
             push_into(&mut out, at + 4, &(*name_id as u32).to_le_bytes());
         }
+        push_into(&mut out, string_data_off, &blob);
         push_into(&mut out, class_defs_off, &0u32.to_le_bytes());
         push_into(&mut out, class_defs_off + 4, &0x1u32.to_le_bytes());
         push_into(&mut out, class_defs_off + 8, &1u32.to_le_bytes());
