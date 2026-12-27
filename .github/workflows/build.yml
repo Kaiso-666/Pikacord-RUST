@@ -172,6 +172,41 @@ jobs:
           assert hosts, names
           marker = b'libpkc.so\x00'
           assert any(marker in abi.read(h) for h in hosts), 'patched DT_NEEDED missing'
+
+          # Compare against the originals: only the intended entries may change.
+          def diff_clusters(a, b):
+              assert len(a) == len(b)
+              diffs = [i for i, (x, y) in enumerate(zip(a, b)) if x != y]
+              clusters = []
+              for i in diffs:
+                  if clusters and i - clusters[-1][1] <= 1:
+                      clusters[-1][1] = i
+                  else:
+                      clusters.append([i, i])
+              return clusters
+
+          orig_base = zipfile.ZipFile('splits/base.apk')
+          assert orig_base.namelist() == base.namelist()
+          base_changed = [n for n in orig_base.namelist() if orig_base.read(n) != base.read(n)]
+          print('base changed entries', base_changed)
+          assert base_changed and all(n.endswith('.dex') for n in base_changed)
+          for name in base_changed:
+              clusters = diff_clusters(orig_base.read(name), base.read(name))
+              outside_header = [c for c in clusters if c[1] >= 32]
+              print(name, 'diff clusters', len(clusters), 'outside header', outside_header)
+              assert all(c[1] - c[0] < 8 for c in outside_header), outside_header
+              assert all(c[0] >= 32 or c[1] < 32 for c in clusters)
+
+          orig_abi = zipfile.ZipFile('splits/config.arm64_v8a.apk')
+          assert set(abi.namelist()) - set(orig_abi.namelist()) == {loader}
+          assert set(orig_abi.namelist()) - set(abi.namelist()) == set()
+          abi_changed = [n for n in orig_abi.namelist() if orig_abi.read(n) != abi.read(n)]
+          print('abi changed entries', abi_changed)
+          assert len(abi_changed) == 1 and abi_changed[0] in hosts
+          host_clusters = diff_clusters(orig_abi.read(abi_changed[0]), abi.read(abi_changed[0]))
+          print('host diff clusters', host_clusters)
+          assert len(host_clusters) <= 3
+          assert sum(c[1] - c[0] + 1 for c in host_clusters) <= 8 + 9
           print('split verification ok')
           PY
       - name: Align and sign patched splits
@@ -202,4 +237,4 @@ jobs:
         with:
           name: pikacord-rust-phoenix-splits-arm64
           path: signed
-          retention-days: 3
+          retention-days: 7

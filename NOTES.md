@@ -4,7 +4,11 @@
 Independent Rust mod stack for Discord's Phoenix native client (Android first), built and tested only in GitHub Actions.
 NEXT: get CI green (unit tests, NDK loader cross-build, real Phoenix split patch + sign); then add host experiment gate patch.
 
-## State (2026-12-27)
+## State (2026-12-27, end of session)
+- CI GREEN on Phoenix alpha 361207: base.apk patched in classes3.dex (3 `launch_client` call sites), config.arm64_v8a.apk patched in `lib/arm64-v8a/libapp.so` (`liblog.so` -> `libpkc.so`, 1 experiment-gate evaluator forced to return true; experiments present: `2026-11-phoenix-app-access`, `2026-12-phoenix-app-access-desktop`), `libpkc.so` injected stored + 16 KiB aligned, splits zipaligned + apksigner v1/v2/v3 verified, artifact `pikacord-rust-phoenix-splits-arm64` (7-day retention) holds bare `base.apk` + `config.arm64_v8a.apk` (ONLY those two; the workflow's `PHOENIX_SPLITS` downloads config.xxhdpi/config.en but does NOT patch or upload them).
+- Next: package/install test on a real device (uninstall com.discord first since same package name; `adb install-multiple` base.apk + config.arm64_v8a.apk + need density/language splits too or install will fail with missing splits? A split APK set requires base + all config splits that the base declares — actually install-multiple of only base+abi might fail due to requiredSplitTypes/isSplitRequired; may need to also patch-sign xxhdpi + en splits unchanged or strip split requirements via manifest edit). Logcat tag `PikacordRust` proves loader load. Then runtime hooks/themes.
+
+## Earlier state (2026-12-27)
 - Repo: https://github.com/Kaiso-666/Pikacord-RUST (public, main). Local: `~/Pikacord-RUST`.
 - Workspace: `pikacord-apk` (zip rewrite, ELF `DT_NEEDED` rewrite, DEX launcher preference patch, binary manifest edit, resources.arsc package rename), `pikacord-loader` (Android `cdylib` `libpkc.so`, `.init_array` constructor logging to logcat tag `PikacordRust`), `pikacord-cli` (`inspect`, `patch`).
 - CI `.github/workflows/build.yml`: test → android-loader (NDK, arm64-v8a / armeabi-v7a / x86_64 / x86) → patch-phoenix (downloads splits from tracker, patches base + config.arm64_v8a, aligns + signs with throwaway key, uploads 3-day artifact `pikacord-rust-phoenix-splits-arm64`).
