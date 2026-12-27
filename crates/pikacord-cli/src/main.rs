@@ -9,7 +9,8 @@ pikacord-cli — Pikacord: RUST Phoenix split patcher
 
 USAGE:
   pikacord-cli inspect <apk>
-  pikacord-cli patch --base <base.apk> --abi-split <config.abi.apk> \\
+  pikacord-cli diag-host <libapp.so> [--abi arm64-v8a]
+  pikacord-cli patch --base <base.apk> --abi-split <config.abi.apk> \
                      --loader <libpkc.so> --out-dir <dir> [--abi <arm64_v8a|...>]
 ";
 
@@ -17,6 +18,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.first().map(String::as_str) {
         Some("inspect") => cmd_inspect(&args[1..]),
+        Some("diag-host") => cmd_diag_host(&args[1..]),
         Some("patch") => cmd_patch(&args[1..]),
         Some("--help" | "-h" | "help") | None => {
             print!("{USAGE}");
@@ -38,6 +40,15 @@ fn cmd_inspect(args: &[String]) -> Result<(), String> {
     let data = fs::read(path).map_err(|err| format!("{path}: {err}"))?;
     let report = apk::inspect_apk(&data).map_err(|err| err.to_string())?;
     print!("{report}");
+    Ok(())
+}
+
+fn cmd_diag_host(args: &[String]) -> Result<(), String> {
+    let path = args.first().ok_or("diag-host needs a native library path")?;
+    let abi = flag(args, "--abi")?.unwrap_or_else(|| "arm64-v8a".to_owned());
+    let data = fs::read(path).map_err(|err| format!("{path}: {err}"))?;
+    let text = apk::host::diagnose(&data, &abi).map_err(|err| err.to_string())?;
+    print!("{text}");
     Ok(())
 }
 

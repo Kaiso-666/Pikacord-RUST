@@ -116,12 +116,29 @@ jobs:
             fi
             ls -l "splits/$split.apk"
           done
+      - name: Diagnose Phoenix host
+        run: |
+          set -euo pipefail
+          CLI=./target/release/pikacord-cli
+          $CLI inspect splits/base.apk | head -20 || true
+          mkdir -p diag
+          python3 - <<'PY'
+          import zipfile
+          z = zipfile.ZipFile('splits/config.arm64_v8a.apk')
+          for name in z.namelist():
+              if name.endswith('/libapp.so') or name.endswith('/liblibdiscord_wasm_host.so'):
+                  open('diag/' + name.rsplit('/', 1)[1], 'wb').write(z.read(name))
+          PY
+          for lib in diag/*.so; do
+            echo "==== $lib"
+            $CLI diag-host "$lib" --abi arm64-v8a | grep -vE '^  sec ' | head -80 || true
+          done
       - name: Patch splits
         run: |
           set -euo pipefail
           CLI=./target/release/pikacord-cli
-          $CLI inspect splits/base.apk
-          $CLI inspect splits/config.arm64_v8a.apk
+          $CLI inspect splits/base.apk | head -8
+          $CLI inspect splits/config.arm64_v8a.apk | head -8
           $CLI patch --base splits/base.apk --abi-split splits/config.arm64_v8a.apk \
                      --loader loader/arm64-v8a/libpkc.so --out-dir patched
           $CLI inspect patched/base.apk

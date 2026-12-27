@@ -845,3 +845,122 @@ mod tests {
         assert_eq!(u32_at(&host, 0x100c).unwrap(), 0xd65f_03c0);
     }
 }
+
+/// Human-readable diagnostics for the host experiment gate analysis.
+pub fn diagnose(data: &[u8], abi: &str) -> Result<String> {
+    use std::fmt::Write as _;
+    let arch = Arch::from_abi(abi)?;
+    let h = elf::header(data)?;
+    let sections = elf::named_sections(data, h)?;
+    let loads = elf::segments(data, h)?;
+    let mut out = String::new();
+    let _ = writeln!(
+        out,
+        "elf class={:?} machine={} sections={} phdrs={} file={}",
+        h.class,
+        h.machine,
+        sections.len(),
+        loads.len(),
+        data.len()
+    );
+    for section in &sections {
+        if !section.name.is_empty() {
+            let _ = writeln!(
+                out,
+                "  sec {:<20} kind={:#x} flags={:#x} addr={:#x} off={:#x} size={:#x}",
+                section.name, section.kind, section.flags, section.addr, section.offset, section.size
+            );
+        }
+    }
+    let mut segments: Vec<(u64, &[u8])> = Vec::new();
+    for load in &loads {
+        let _ = writeln!(
+            out,
+            "  load flags={:#x} vaddr={:#x} off={:#x} filesz={:#x}",
+            load.flags, load.vaddr, load.offset, load.filesz
+        );
+        if load.flags & PF_X == 0 {
+            if let Ok(bytes) = slice_at(data, load.offset, load.filesz) {
+                segments.push((load.vaddr, bytes));
+            }
+        }
+    }
+    let relocs = relative_relocations(data, &sections, arch.relative_type(), data.len() / 4)?;
+    let _ = writeln!(out, "relative relocations parsed: {}", relocs.len());
+    let Some(rodata_sec) = sections.iter().find(|section| section.name == ".rodata") else {
+        return Ok(out);
+    };
+    let Ok(rodata) = slice_at(data, rodata_sec.offset, rodata_sec.size) else {
+        return Ok(out);
+    };
+    let image_end = segments
+        .iter()
+        .map(|(address, bytes)| address + bytes.len() as u64)
+        .max()
+        .unwrap_or(0)
+        .max(rodata_sec.addr + rodata_sec.size);
+    let input = SlotsInput {
+        rodata_addr: rodata_sec.addr,
+        rodata,
+        segments: &segments,
+        relocs: &relocs,
+        has_relocs: arch.relative_type().is_some(),
+        image_end,
+    };
+    for experiment in ACCESS_EXPERIMENTS {
+        let hits = find_slice(rodata, experiment.as_bytes());
+        if hits.is_empty() {
+            continue;
+        }
+        let strings: Vec<u64> = hits
+            .iter()
+            .map(|offset| rodata_sec.addr + *offset as u64)
+            .collect();
+        let slots = match experiment_slots(&input, experiment) {
+            Ok(Some(set)) => set.len().to_string(),
+            Ok(None) => "absent".into(),
+            Err(error) => format!("error({error})"),
+        };
+        let _ = writeln!(
+            out,
+            "experiment {experiment}: rodata_hits={} slots={}",
+            hits.len(),
+            slots
+        );
+        for &string_addr in strings.iter().take(2) {
+            let needle = string_addr.to_le_bytes();
+            let mut occurrences = Vec::new();
+            for (address, bytes) in &segments {
+                let mut at = 0usize;
+                while at + 8 <= bytes.len() {
+                    if bytes[at..at + 8] == needle {
+                        occurrences.push(*address + at as u64);
+                    }
+                    at += 8;
+                }
+            }
+            let _ = writeln!(
+                out,
+                "  string@{string_addr:#x} ({}) ptr occurrences in data: {} {:x?}",
+                experiment.len(),
+                occurrences.len(),
+                occurrences.iter().take(8).collect::<Vec<_>>()
+            );
+            for &where_addr in occurrences.iter().take(2) {
+                for (address, bytes) in &segments {
+                    if where_addr >= *address && where_addr < address + bytes.len() as u64 {
+                        let off = (where_addr - address) as usize;
+                        let start = off.saturating_sub(16);
+                        let end = (off + 32).min(bytes.len());
+                        let _ = write!(out, "    ctx@{where_addr:#x}: ");
+                        for byte in &bytes[start..end] {
+                            let _ = write!(out, "{byte:02x}");
+                        }
+                        let _ = writeln!(out);
+                    }
+                }
+            }
+        }
+    }
+    Ok(out)
+}
