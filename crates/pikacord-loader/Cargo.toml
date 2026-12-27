@@ -1,0 +1,11 @@
+[package]
+name = "pikacord-loader"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "pkc"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]

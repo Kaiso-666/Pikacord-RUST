@@ -1,0 +1,12 @@
+[package]
+name = "pikacord-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "pikacord-cli"
+path = "src/main.rs"
+
+[dependencies]
+pikacord-apk = { path = "../pikacord-apk" }
