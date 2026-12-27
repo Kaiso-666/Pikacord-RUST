@@ -218,13 +218,23 @@ jobs:
           keytool -genkeypair -keystore pkc.keystore -storepass android -keypass android \
             -alias pkc -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Pikacord Test"
           mkdir -p signed
-          for f in patched/*.apk; do
+          # Unmodified config splits ride along so the artifact is a complete
+          # split set for an arm64/xxhdpi/en device (same signing key required).
+          for extra in splits/config.xxhdpi.apk splits/config.en.apk; do
+            if [ -f "$extra" ]; then
+              cp "$extra" "signed/$(basename "$extra")"
+            fi
+          done
+          for f in patched/*.apk signed/config.xxhdpi.apk signed/config.en.apk; do
+            [ -f "$f" ] || continue
             name=$(basename "$f")
-            "$BT/zipalign" -f -P 16 4 "$f" "signed/$name"
+            if [ -f "patched/$name" ]; then src="patched/$name"; else src="$f"; fi
+            "$BT/zipalign" -f -P 16 4 "$src" "signed/$name"
             "$BT/apksigner" sign --ks pkc.keystore --ks-pass pass:android --ks-key-alias pkc "signed/$name"
-            "$BT/apksigner" verify --verbose "signed/$name" | head -20
+            "$BT/apksigner" verify --verbose "signed/$name" | head -6
           done
           rm -f pkc.keystore
+          rm -f signed/*.idsig
       - name: Write build info
         run: |
           cat > signed/build-info.txt <<EOF
