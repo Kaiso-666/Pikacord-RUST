@@ -693,8 +693,12 @@ fn analyze(data: &[u8], arch: Arch) -> Result<HostPatchReport> {
     let mut found = Vec::new();
     let mut evaluators: HashSet<u64> = HashSet::new();
     for experiment in ACCESS_EXPERIMENTS {
-        let Some(slots) = experiment_slots(&slots_input, experiment)? else {
-            continue;
+        let slots = match experiment_slots(&slots_input, experiment) {
+            Ok(Some(slots)) => slots,
+            // The name may be absent, or present only as a prefix of a longer
+            // experiment name (e.g. the `-desktop` variant).
+            Ok(None) | Err(Error::NotFound(_)) => continue,
+            Err(other) => return Err(other),
         };
         found.push(experiment.to_owned());
         for reference in code_references(arch, code_addr, code, &slots) {
