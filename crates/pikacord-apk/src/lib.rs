@@ -1,6 +1,7 @@
 pub mod dex;
 pub mod elf;
 pub mod error;
+pub mod host;
 pub mod manifest;
 pub mod zip;
 
@@ -23,6 +24,8 @@ pub struct AbiPatchReport {
     pub host_entry: String,
     pub needed_rewrites: usize,
     pub loader_entry: String,
+    pub experiments: Vec<String>,
+    pub evaluators: usize,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -150,7 +153,7 @@ pub fn patch_abi_split(data: &[u8], abi: &str, loader: &[u8]) -> Result<(Vec<u8>
         .map(|entry| entry.name.clone())
         .collect();
     candidates.sort_by_key(|name| u8::from(!is_preferred(name)));
-    let mut chosen: Option<(String, usize)> = None;
+    let mut chosen: Option<(String, usize, host::HostPatchReport)> = None;
     for name in candidates {
         let Some(entry) = archive.get(&name) else { continue };
         let compressed = entry.method == 8;
@@ -160,17 +163,18 @@ pub fn patch_abi_split(data: &[u8], abi: &str, loader: &[u8]) -> Result<(Vec<u8>
         }
         match elf::rewrite_needed(&mut bytes, REPLACED_NEEDED, LOADER_NAME) {
             Ok(count) => {
+                let gate = host::patch_experiment_gate(&mut bytes, abi_dir)?;
                 if let Some(entry) = archive.get_mut(&name) {
                     entry.set_bytes(&bytes, compressed);
                 }
-                chosen = Some((name, count));
+                chosen = Some((name, count, gate));
                 break;
             }
             Err(Error::NotFound(_)) => continue,
             Err(other) => return Err(other),
         }
     }
-    let (host_entry, needed_rewrites) = chosen.ok_or_else(|| {
+    let (host_entry, needed_rewrites, gate) = chosen.ok_or_else(|| {
         Error::NotFound(format!(
             "ELF in {prefix} needing {REPLACED_NEEDED} for the loader hook"
         ))
@@ -185,6 +189,8 @@ pub fn patch_abi_split(data: &[u8], abi: &str, loader: &[u8]) -> Result<(Vec<u8>
             host_entry,
             needed_rewrites,
             loader_entry,
+            experiments: gate.experiments_found,
+            evaluators: gate.evaluators.len(),
         },
     ))
 }

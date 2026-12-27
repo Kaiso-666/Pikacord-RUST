@@ -110,10 +110,12 @@ fn cmd_patch(args: &[String]) -> Result<(), String> {
         apk::patch_abi_split(&abi_data, &abi, &loader).map_err(|err| err.to_string())?;
     fs::write(&abi_out, &patched_abi).map_err(|err| format!("{}: {err}", abi_out.display()))?;
     println!(
-        "abi: host={} needed={} loader={} -> {}",
+        "abi: host={} needed={} loader={} experiments=[{}] evaluators={} -> {}",
         abi_report.host_entry,
         abi_report.needed_rewrites,
         abi_report.loader_entry,
+        abi_report.experiments.join(","),
+        abi_report.evaluators,
         abi_out.display()
     );
 

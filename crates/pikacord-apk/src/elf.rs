@@ -25,6 +25,7 @@ pub struct Header {
     pub phoff: u64,
     pub phentsize: u16,
     pub phnum: u16,
+    pub shstrndx: u16,
 }
 
 impl Header {
@@ -59,6 +60,7 @@ pub fn header(data: &[u8]) -> Result<Header> {
             phoff: u64_at(data, 32)?,
             phentsize: u16_at(data, 54)?,
             phnum: u16_at(data, 56)?,
+            shstrndx: u16_at(data, 62)?,
         },
         Class::Elf32 => Header {
             class,
@@ -69,6 +71,7 @@ pub fn header(data: &[u8]) -> Result<Header> {
             phoff: u32_at(data, 28)? as u64,
             phentsize: u16_at(data, 42)?,
             phnum: u16_at(data, 44)?,
+            shstrndx: u16_at(data, 50)?,
         },
     })
 }
@@ -80,6 +83,125 @@ pub struct Section {
     pub size: u64,
     pub link: u32,
     pub entry_size: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct NamedSection {
+    pub name: String,
+    pub kind: u32,
+    pub flags: u64,
+    pub addr: u64,
+    pub offset: u64,
+    pub size: u64,
+    pub link: u32,
+    pub entry_size: u64,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Segment {
+    pub flags: u32,
+    pub offset: u64,
+    pub vaddr: u64,
+    pub filesz: u64,
+}
+
+/// Reads the section table including names from `.shstrtab`.
+pub fn named_sections(data: &[u8], h: Header) -> Result<Vec<NamedSection>> {
+    let min_size = match h.class {
+        Class::Elf64 => 64,
+        Class::Elf32 => 40,
+    };
+    if h.shnum == 0 || h.shoff == 0 || h.shstrndx == 0 {
+        return Ok(Vec::new());
+    }
+    let table = sections(data, h)?;
+    let stride = h.shentsize as usize;
+    let base = h.shoff as usize;
+    let names_section = *table
+        .get(h.shstrndx as usize)
+        .ok_or_else(|| Error::Format("section name table index out of range".into()))?;
+    let names = data
+        .get(names_section.offset as usize..(names_section.offset + names_section.size) as usize)
+        .ok_or_else(|| Error::Format("section name table out of bounds".into()))?;
+    let mut out = Vec::with_capacity(table.len());
+    for index in 0..table.len() {
+        let at = base + index * stride;
+        let name_at = if h.class == Class::Elf64 {
+            u32_at(data, at)?
+        } else {
+            u32_at(data, at)?
+        } as usize;
+        let tail = names
+            .get(name_at..)
+            .ok_or_else(|| Error::Format("section name offset out of bounds".into()))?;
+        let end = tail
+            .iter()
+            .position(|&byte| byte == 0)
+            .ok_or_else(|| Error::Format("unterminated section name".into()))?;
+        let name = String::from_utf8_lossy(&tail[..end]).into_owned();
+        let plain = table[index];
+        out.push(NamedSection {
+            name,
+            kind: plain.kind,
+            flags: if h.class == Class::Elf64 {
+                u64_at(data, at + 8)?
+            } else {
+                u32_at(data, at + 8)? as u64
+            },
+            addr: if h.class == Class::Elf64 {
+                u64_at(data, at + 16)?
+            } else {
+                u32_at(data, at + 12)? as u64
+            },
+            offset: plain.offset,
+            size: plain.size,
+            link: plain.link,
+            entry_size: plain.entry_size,
+        });
+    }
+    let _ = min_size;
+    Ok(out)
+}
+
+/// Reads the program header table (only the fields needed for segment mapping).
+pub fn segments(data: &[u8], h: Header) -> Result<Vec<Segment>> {
+    let min_size = if h.class == Class::Elf64 { 56 } else { 32 };
+    let stride = h.phentsize as usize;
+    if h.phnum == 0 || stride < min_size {
+        return Ok(Vec::new());
+    }
+    let mut out = Vec::with_capacity(h.phnum as usize);
+    for index in 0..h.phnum as usize {
+        let at = h.phoff as usize + index * stride;
+        if at + min_size > data.len() {
+            return Err(Error::Format("program headers out of bounds".into()));
+        }
+        let (kind_unused, flags, offset, vaddr, filesz) = if h.class == Class::Elf64 {
+            (
+                u32_at(data, at)?,
+                u32_at(data, at + 4)?,
+                u64_at(data, at + 8)?,
+                u64_at(data, at + 16)?,
+                u64_at(data, at + 32)?,
+            )
+        } else {
+            (
+                u32_at(data, at)?,
+                u32_at(data, at + 24)?,
+                u32_at(data, at + 4)? as u64,
+                u32_at(data, at + 8)? as u64,
+                u32_at(data, at + 16)? as u64,
+            )
+        };
+        let _ = kind_unused;
+        out.push(Segment {
+            flags,
+            offset,
+            vaddr,
+            filesz,
+        });
+    }
+    Ok(out)
 }
 
 fn sections(data: &[u8], h: Header) -> Result<Vec<Section>> {
