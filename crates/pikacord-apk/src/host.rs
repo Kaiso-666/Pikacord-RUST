@@ -114,21 +114,24 @@ fn sleb128(data: &[u8], cursor: &mut usize) -> Result<i64> {
     }
 }
 
-fn unpack_aps2(data: &[u8], relative_type: u32, budget: &mut usize) -> Result<Vec<(u64, i64)>> {
+fn unpack_aps2(data: &[u8], relative_type: u32, budget: usize, with_initial_addend: bool) -> Result<Vec<(u64, i64)>> {
     if data.len() < 4 || &data[..4] != b"APS2" {
         return Err(Error::Format("invalid Android packed relocation stream".into()));
     }
     let mut cursor = 4usize;
     let mut remaining = sleb128(data, &mut cursor)?;
     let mut address = sleb128(data, &mut cursor)?;
-    let mut addend = sleb128(data, &mut cursor)?;
+    let mut addend = if with_initial_addend {
+        sleb128(data, &mut cursor)?
+    } else {
+        0
+    };
     if remaining < 0 || address < 0 {
         return Err(Error::Format("invalid packed relocation header".into()));
     }
-    if remaining as usize > *budget {
+    if remaining as usize > budget {
         return Err(Error::Format("packed relocations exceed expansion budget".into()));
     }
-    *budget -= remaining as usize;
     let mut out = Vec::new();
     while remaining > 0 {
         let count = sleb128(data, &mut cursor)?;
@@ -217,7 +220,15 @@ fn relative_relocations(
                 out.push((address, addend));
             }
         } else {
-            out.extend(unpack_aps2(bytes, relative, &mut budget)?);
+            // Phoenix builds carry APS2 either without or with an initial addend;
+            // pick whichever layout parses cleanly.
+            let first = unpack_aps2(bytes, relative, budget, false)
+                .or_else(|_| unpack_aps2(bytes, relative, budget, true))?;
+            if first.len() > budget {
+                return Err(Error::Format("packed relocations exceed expansion budget".into()));
+            }
+            budget -= first.len();
+            out.extend(first);
         }
     }
     Ok(out)
