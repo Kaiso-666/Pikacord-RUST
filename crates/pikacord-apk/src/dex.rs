@@ -325,13 +325,12 @@ mod tests {
             "phoenix",
             "getString",
         ];
-        let string_ids = [0usize, 3, 4, 5];
         let type_ids = [0usize, 1, 2];
         let method_ids = [(0usize, 5usize)];
 
         let header_size = 0x70usize;
         let string_ids_off = header_size;
-        let type_ids_off = string_ids_off + string_ids.len() * 4;
+        let type_ids_off = string_ids_off + strings.len() * 4;
         let method_ids_off = type_ids_off + type_ids.len() * 4;
         let class_defs_off = method_ids_off + method_ids.len() * 8;
         let string_data_off = class_defs_off + 32;
@@ -384,7 +383,7 @@ mod tests {
         for (i, value) in offsets.iter().enumerate() {
             push_into(&mut out, string_ids_off + i * 4, &value.to_le_bytes());
         }
-        for (i, value) in string_ids.iter().enumerate() {
+        for (i, value) in type_ids.iter().enumerate() {
             push_into(&mut out, type_ids_off + i * 4, &(*value as u32).to_le_bytes());
         }
         for (i, (name_id, _)) in method_ids.iter().enumerate() {
