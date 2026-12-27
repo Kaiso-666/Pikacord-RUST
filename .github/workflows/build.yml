@@ -70,6 +70,17 @@ jobs:
           build_abi armv7-linux-androideabi armeabi-v7a
           build_abi x86_64-linux-android x86_64
           build_abi i686-linux-android x86
+      - name: Inspect loader constructor
+        run: |
+          set -euo pipefail
+          NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_ROOT}"
+          READELF="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          for so in loader/*/libpkc.so; do
+            echo "== $so"
+            "$READELF" -d "$so" | grep -E "NEEDED|SONAME" || true
+            "$READELF" -S "$so" | grep -E "\.init_array"
+            "$READELF" -x .init_array "$so" | head -4
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: loader-libs
