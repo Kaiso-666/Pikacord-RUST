@@ -326,7 +326,7 @@ mod tests {
             "getString",
         ];
         let type_ids = [0usize, 1, 2];
-        let method_ids = [(0usize, 5usize)];
+        let method_ids = [(2usize, 5usize)];
 
         let header_size = 0x70usize;
         let string_ids_off = header_size;
@@ -386,9 +386,9 @@ mod tests {
         for (i, value) in type_ids.iter().enumerate() {
             push_into(&mut out, type_ids_off + i * 4, &(*value as u32).to_le_bytes());
         }
-        for (i, (name_id, _)) in method_ids.iter().enumerate() {
+        for (i, (class_id, name_id)) in method_ids.iter().enumerate() {
             let at = method_ids_off + i * 8;
-            push_into(&mut out, at, &0u16.to_le_bytes());
+            push_into(&mut out, at, &(*class_id as u16).to_le_bytes());
             push_into(&mut out, at + 2, &0u16.to_le_bytes());
             push_into(&mut out, at + 4, &(*name_id as u32).to_le_bytes());
         }
