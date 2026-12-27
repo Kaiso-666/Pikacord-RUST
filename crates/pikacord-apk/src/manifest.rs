@@ -372,9 +372,11 @@ pub fn edit_manifest(input: &[u8], package: &str) -> Result<Vec<u8>> {
             let at = index * attr_size;
             rebuilt.extend_from_slice(&attrs[at..at + attr_size]);
         }
+        let kept_count = ((rebuilt.len() - header_len) / attr_size) as u16;
+        let rebuilt_len = rebuilt.len() as u32;
         put_u16(&mut rebuilt, 26, attr_size as u16);
-        put_u16(&mut rebuilt, 28, (rebuilt.len() - header_len).div_euclid(attr_size) as u16);
-        put_u32(&mut rebuilt, 4, rebuilt.len() as u32);
+        put_u16(&mut rebuilt, 28, kept_count);
+        put_u32(&mut rebuilt, 4, rebuilt_len);
         out_chunks.push(rebuilt);
     }
     let pool = pool.ok_or_else(|| Error::Format("manifest has no string pool".into()))?;
